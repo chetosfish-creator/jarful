@@ -1,0 +1,1008 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0F1712">
+<title>Jarful — daily spend & debt payoff</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0F1712;
+    --surface: #17211B;
+    --surface-2: #1E2A22;
+    --line: #2B3A31;
+    --ink: #EDEAE0;
+    --ink-dim: #A8B3AA;
+    --gold: #D4A24C;
+    --gold-dim: #8C7239;
+    --sage: #7FA687;
+    --rust: #C1584A;
+    --radius: 20px;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color: transparent; }
+  html,body{ margin:0; padding:0; background:var(--bg); color:var(--ink); }
+  body{
+    font-family:'Inter', sans-serif;
+    min-height:100dvh;
+    padding-bottom: calc(92px + env(safe-area-inset-bottom));
+    overflow-x:hidden;
+  }
+  h1,h2,h3{ font-family:'Fraunces', serif; margin:0; font-weight:600; }
+  .num{ font-family:'IBM Plex Mono', monospace; font-variant-numeric: tabular-nums; }
+  .screen{ display:none; padding: 20px 18px 8px; max-width:480px; margin:0 auto; animation: fadein .25s ease; }
+  .screen.active{ display:block; }
+  @keyframes fadein{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:none;} }
+
+  .topbar{ display:flex; align-items:baseline; justify-content:space-between; margin-bottom:18px; }
+  .brand{ font-size:1.05rem; letter-spacing:.02em; color:var(--gold); }
+  .datechip{ font-family:'IBM Plex Mono',monospace; font-size:.78rem; color:var(--ink-dim); }
+
+  .jar-wrap{ display:flex; flex-direction:column; align-items:center; margin: 6px 0 10px; }
+  .jar-label{ font-size:.72rem; text-transform:uppercase; letter-spacing:.12em; color:var(--ink-dim); margin-bottom:6px; }
+  svg#gauge{ width:220px; height:220px; margin: 8px 0 2px; }
+  .jar-sub{ font-size:.85rem; color:var(--ink-dim); margin-top:6px; text-align:center; }
+
+  .weekstrip{ display:flex; justify-content:space-between; margin: 18px 0 22px; padding: 14px 14px; background:var(--surface); border-radius: var(--radius); border:1px solid var(--line); }
+  .day{ display:flex; flex-direction:column; align-items:center; gap:6px; flex:1; }
+  .day .dname{ font-size:.65rem; color:var(--ink-dim); text-transform:uppercase; letter-spacing:.06em; }
+  .coin{ width:16px; height:16px; border-radius:50%; border:1.5px solid var(--line); background:transparent; position:relative; }
+  .coin.today{ border-color:var(--gold); box-shadow: 0 0 0 3px rgba(212,162,76,.15); }
+  .coin.filled{ background: var(--sage); border-color: var(--sage); }
+  .coin.over{ background: var(--rust); border-color: var(--rust); }
+  .coin.future{ opacity:.35; }
+  .coin.weekend::after{ content:''; position:absolute; inset:-4px; border-radius:50%; border:1px dashed var(--gold-dim); }
+
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius: var(--radius); padding:16px; margin-bottom:14px; }
+  .card h3{ font-size:.95rem; margin-bottom:10px; color:var(--ink); }
+  .card .subhead{ font-size:.72rem; color:var(--ink-dim); margin: -6px 0 12px; line-height:1.4; }
+  .row{ display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--line); font-size:.88rem; }
+  .row:last-child{ border-bottom:none; }
+  .row .label{ color:var(--ink-dim); }
+  .row .val{ font-weight:600; }
+  .row .val.gold{ color:var(--gold); }
+  .row .val.sage{ color:var(--sage); }
+  .row .val.rust{ color:var(--rust); }
+
+  .progress-track{ height:10px; border-radius:6px; background:var(--surface-2); overflow:hidden; margin-top:8px; }
+  .progress-fill{ height:100%; background: linear-gradient(90deg, var(--gold-dim), var(--gold)); border-radius:6px; transition:width .4s ease; }
+  .progress-fill.sage{ background: linear-gradient(90deg, #4d6b53, var(--sage)); }
+
+  .txn{ display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--line); }
+  .txn:last-child{ border-bottom:none; }
+  .txn .tname{ font-size:.88rem; }
+  .txn .ttag{ font-size:.68rem; color:var(--ink-dim); text-transform:uppercase; letter-spacing:.05em; margin-top:2px; }
+  .txn .tamt{ font-family:'IBM Plex Mono',monospace; font-weight:600; }
+  .empty{ text-align:center; color:var(--ink-dim); font-size:.85rem; padding: 18px 0; }
+
+  .btn{ appearance:none; border:none; border-radius:14px; padding:14px 18px; font-family:'Inter',sans-serif; font-weight:600; font-size:.95rem; cursor:pointer; width:100%; }
+  .btn-primary{ background:var(--gold); color:#1A1408; }
+  .btn-primary:active{ transform: scale(.98); }
+  .btn-ghost{ background:transparent; color:var(--ink-dim); border:1px solid var(--line); }
+  .btn-danger{ background:transparent; color:var(--rust); border:1px solid rgba(193,88,74,.4); }
+  .btn-sm{ width:auto; padding:9px 14px; font-size:.8rem; border-radius:10px; }
+
+  .fab-bar{ position:fixed; bottom:0; left:0; right:0; padding: 14px 18px calc(14px + env(safe-area-inset-bottom)); background:linear-gradient(0deg, var(--bg) 60%, transparent); display:flex; justify-content:center; z-index:20; }
+  .fab{ max-width:480px; width:100%; background:var(--gold); color:#1A1408; border:none; border-radius:16px; padding:16px; font-family:'Inter',sans-serif; font-weight:700; font-size:1rem; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; box-shadow: 0 8px 24px rgba(212,162,76,.25); }
+  .fab:active{ transform:scale(.98); }
+
+  .navtabs{ position:fixed; top:0; left:0; right:0; display:flex; justify-content:center; gap:4px; padding: 10px 18px 0; background:var(--bg); z-index:15; border-bottom:1px solid var(--line); }
+  .navtabs-inner{ display:flex; max-width:480px; width:100%; gap:4px; }
+  .navtab{ flex:1; text-align:center; padding:10px 4px; font-size:.78rem; color:var(--ink-dim); border-bottom:2px solid transparent; cursor:pointer; text-transform:uppercase; letter-spacing:.05em; }
+  .navtab.active{ color:var(--gold); border-bottom-color:var(--gold); }
+  body{ padding-top:52px; }
+
+  .sheet-overlay{ position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:30; display:none; align-items:flex-end; }
+  .sheet-overlay.active{ display:flex; }
+  .sheet{ background:var(--surface); width:100%; max-width:480px; margin:0 auto; border-radius: 24px 24px 0 0; padding: 20px 20px calc(24px + env(safe-area-inset-bottom)); border:1px solid var(--line); border-bottom:none; animation: slideup .25s ease; max-height:85vh; overflow-y:auto; }
+  @keyframes slideup{ from{ transform:translateY(100%);} to{transform:none;} }
+  .sheet h3{ margin-bottom:14px; }
+  .field{ margin-bottom:14px; }
+  .field label{ display:block; font-size:.72rem; text-transform:uppercase; letter-spacing:.08em; color:var(--ink-dim); margin-bottom:6px; }
+  .field input, .field select{
+    width:100%; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:13px 14px;
+    color:var(--ink); font-family:'IBM Plex Mono',monospace; font-size:1rem; outline:none;
+  }
+  .field input[type="text"]{ font-family:'Inter',sans-serif; }
+  .field select{ font-family:'Inter',sans-serif; }
+  .field input:focus, .field select:focus{ border-color:var(--gold); }
+  .tag-row{ display:flex; gap:8px; flex-wrap:wrap; }
+  .tag-pill{ padding:9px 14px; border-radius:100px; border:1px solid var(--line); font-size:.8rem; color:var(--ink-dim); cursor:pointer; }
+  .tag-pill.selected{ background:var(--gold); border-color:var(--gold); color:#1A1408; font-weight:600; }
+  .sheet-actions{ display:flex; gap:10px; margin-top:6px; }
+
+  .onboard{ padding-top:0; }
+  .onboard .intro{ text-align:center; padding: 40px 10px 24px; }
+  .onboard .intro h1{ font-size:1.9rem; margin-bottom:10px; }
+  .onboard .intro p{ color:var(--ink-dim); font-size:.92rem; line-height:1.5; }
+  .hint{ font-size:.78rem; color:var(--ink-dim); margin-top:-4px; margin-bottom:14px; line-height:1.4; }
+  ::selection{ background: var(--gold); color:#1A1408; }
+
+  /* Card-in-list (a credit card entry) */
+  .cardbox{ background:var(--surface-2); border:1px solid var(--line); border-radius:16px; padding:14px; margin-bottom:12px; }
+  .cardbox-head{ display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+  .cardbox-name{ font-weight:600; font-size:.92rem; }
+  .cardbox-due{ font-size:.7rem; padding:4px 9px; border-radius:100px; font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  .due-ok{ background: rgba(127,166,135,.15); color:var(--sage); }
+  .due-soon{ background: rgba(212,162,76,.15); color:var(--gold); }
+  .due-urgent{ background: rgba(193,88,74,.18); color:var(--rust); }
+  .cardbox-stats{ display:flex; justify-content:space-between; font-size:.78rem; color:var(--ink-dim); margin-top:8px; }
+  .cardbox-actions{ display:flex; gap:8px; margin-top:12px; }
+  .onboard-cardrow{ border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:12px; position:relative; }
+  .onboard-cardrow .remove-card{ position:absolute; top:10px; right:10px; color:var(--ink-dim); font-size:.72rem; cursor:pointer; }
+</style>
+</head>
+<body>
+
+<!-- ONBOARDING -->
+<div class="screen active onboard" id="screen-onboard">
+  <div id="ob-step-0">
+    <div class="intro">
+      <h1>Jarful</h1>
+      <p>Track what each card needs before it's due, then spend what's left — a little each day, more on weekends.</p>
+    </div>
+    <div class="card">
+      <h3>Your credit cards</h3>
+      <div class="subhead">Add each card you're carrying a balance on, with its payment due date — the date you need to pay in full to avoid interest.</div>
+      <div id="ob-cards-list"></div>
+      <button class="btn btn-ghost" onclick="obAddCardRow()">+ Add another card</button>
+    </div>
+    <button class="btn btn-primary" onclick="obNext(1)">Continue</button>
+  </div>
+
+  <div id="ob-step-1" style="display:none">
+    <div class="intro" style="padding-top:20px">
+      <h1 style="font-size:1.5rem">Your income & bills</h1>
+      <p>So we know what's actually left to spend, day to day.</p>
+    </div>
+    <div class="card">
+      <div class="field">
+        <label>Take-home pay per paycheck</label>
+        <input type="number" inputmode="decimal" id="ob-income" placeholder="0.00">
+      </div>
+      <div class="field">
+        <label>How often you're paid</label>
+        <select id="ob-freq">
+          <option value="weekly">Weekly</option>
+          <option value="biweekly" selected>Every 2 weeks</option>
+          <option value="monthly">Monthly</option>
+        </select>
+      </div>
+      <div class="field">
+        <label>Fixed monthly bills (rent, subscriptions, etc.)</label>
+        <input type="number" inputmode="decimal" id="ob-fixed" placeholder="0.00">
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="finishOnboard()">See my daily allowance</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="obNext(0)">Back</button>
+  </div>
+</div>
+
+<!-- STORAGE WARNING -->
+<div id="storage-warning" style="display:none; position:fixed; top:52px; left:0; right:0; z-index:14; background:var(--rust); color:#fff; font-size:.78rem; padding:10px 18px; text-align:center;">
+  Your browser is blocking saved data (Private Browsing?). Use Settings → Download backup often, or switch off Private Browsing so entries aren't lost.
+</div>
+
+<!-- NAV -->
+<div class="navtabs" id="navtabs" style="display:none">
+  <div class="navtabs-inner">
+    <div class="navtab active" data-tab="home" onclick="switchTab('home')">Today</div>
+    <div class="navtab" data-tab="debt" onclick="switchTab('debt')">Debt</div>
+    <div class="navtab" data-tab="history" onclick="switchTab('history')">History</div>
+    <div class="navtab" data-tab="settings" onclick="switchTab('settings')">Settings</div>
+  </div>
+</div>
+
+<!-- HOME -->
+<div class="screen" id="screen-home">
+  <div class="topbar">
+    <div class="brand">Jarful</div>
+    <div class="datechip" id="today-chip"></div>
+  </div>
+
+  <div class="jar-wrap">
+    <div class="jar-label">Available to spend today</div>
+    <svg id="gauge" viewBox="0 0 220 220"></svg>
+    <div class="jar-sub" id="jar-sub"></div>
+  </div>
+
+  <div class="weekstrip" id="weekstrip"></div>
+
+  <div class="card">
+    <h3>Today</h3>
+    <div class="row"><span class="label">Base allowance</span><span class="val num" id="stat-base">$0</span></div>
+    <div class="row"><span class="label">Carried from yesterday</span><span class="val num sage" id="stat-carry">$0</span></div>
+    <div class="row"><span class="label">Weekend fund</span><span class="val num gold" id="stat-weekend">$0</span></div>
+    <div class="row"><span class="label">Spent today</span><span class="val num rust" id="stat-spent">$0</span></div>
+  </div>
+
+  <div class="card" id="home-due-card" style="display:none">
+    <h3>Coming up</h3>
+    <div id="home-due-list"></div>
+  </div>
+
+  <div class="card">
+    <h3>Today's expenses</h3>
+    <div id="today-txns"><div class="empty">Nothing logged yet today</div></div>
+  </div>
+</div>
+
+<!-- DEBT -->
+<div class="screen" id="screen-debt">
+  <div class="topbar"><div class="brand">Debt & savings</div></div>
+
+  <div class="card">
+    <h3>Overall</h3>
+    <div class="row"><span class="label">Total owed</span><span class="val num rust" id="debt-total-owed">$0</span></div>
+    <div class="row"><span class="label">Total saved so far</span><span class="val num sage" id="debt-total-saved">$0</span></div>
+    <div class="progress-track"><div class="progress-fill sage" id="debt-total-progress" style="width:0%"></div></div>
+    <div class="row" style="margin-top:6px"><span class="label">Needed per month (all cards)</span><span class="val num gold" id="debt-total-monthly">$0</span></div>
+    <div class="row"><span class="label">Needed per paycheck</span><span class="val num gold" id="debt-total-perpaycheck">$0</span></div>
+  </div>
+
+  <div class="card">
+    <h3>Your cards</h3>
+    <div class="subhead">Each card's due date is when it needs to be paid in full to avoid interest.</div>
+    <div id="cards-list"></div>
+    <button class="btn btn-ghost" onclick="openCardSheet()">+ Add a card</button>
+  </div>
+
+  <div class="card">
+    <h3>Savings log</h3>
+    <div id="savings-log-list"><div class="empty">No savings logged yet</div></div>
+  </div>
+</div>
+
+<!-- HISTORY -->
+<div class="screen" id="screen-history">
+  <div class="topbar"><div class="brand">History</div></div>
+  <div class="card">
+    <h3>All expenses</h3>
+    <div id="history-list"><div class="empty">No expenses logged yet</div></div>
+  </div>
+</div>
+
+<!-- SETTINGS -->
+<div class="screen" id="screen-settings">
+  <div class="topbar"><div class="brand">Settings</div></div>
+  <div class="card">
+    <h3>Income & bills</h3>
+    <div class="field">
+      <label>Take-home pay per paycheck</label>
+      <input type="number" inputmode="decimal" id="set-income">
+    </div>
+    <div class="field">
+      <label>Pay frequency</label>
+      <select id="set-freq">
+        <option value="weekly">Weekly</option>
+        <option value="biweekly">Every 2 weeks</option>
+        <option value="monthly">Monthly</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Fixed monthly bills</label>
+      <input type="number" inputmode="decimal" id="set-fixed">
+    </div>
+    <button class="btn btn-primary" onclick="saveSettings()">Save changes</button>
+  </div>
+  <div class="card">
+    <h3>Backup & restore</h3>
+    <div class="hint">Your data lives only in this browser on this phone. Back it up so you don't lose it if you clear Safari data, switch phones, or want to move to another device.</div>
+    <button class="btn btn-primary" onclick="exportData()">Download backup file</button>
+    <button class="btn btn-ghost" style="margin-top:10px" onclick="openImportSheet()">Restore from backup</button>
+  </div>
+
+  <div class="card">
+    <h3>Reset</h3>
+    <div class="hint">This clears all your data on this device and starts over.</div>
+    <button class="btn btn-danger" onclick="resetAll()">Reset everything</button>
+  </div>
+</div>
+
+<!-- ADD EXPENSE FAB -->
+<div class="fab-bar" id="fab-bar" style="display:none">
+  <button class="fab" onclick="openAddSheet()">+ Add expense</button>
+</div>
+
+<!-- ADD EXPENSE SHEET -->
+<div class="sheet-overlay" id="add-overlay">
+  <div class="sheet">
+    <h3>Add expense</h3>
+    <div class="field">
+      <label>Amount</label>
+      <input type="number" inputmode="decimal" id="add-amount" placeholder="0.00" autofocus>
+    </div>
+    <div class="field">
+      <label>Category</label>
+      <div class="tag-row" id="add-tags">
+        <div class="tag-pill selected" data-tag="Food">Food</div>
+        <div class="tag-pill" data-tag="Transport">Transport</div>
+        <div class="tag-pill" data-tag="Fun">Fun</div>
+        <div class="tag-pill" data-tag="Other">Other</div>
+      </div>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeAddSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitExpense()">Add</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD / EDIT CARD SHEET -->
+<div class="sheet-overlay" id="card-overlay">
+  <div class="sheet">
+    <h3 id="card-sheet-title">Add a card</h3>
+    <input type="hidden" id="card-edit-id">
+    <div class="field">
+      <label>Card name</label>
+      <input type="text" id="card-name" placeholder="e.g. Visa, Amex">
+    </div>
+    <div class="field">
+      <label>Current balance owed</label>
+      <input type="number" inputmode="decimal" id="card-balance" placeholder="0.00">
+    </div>
+    <div class="field">
+      <label>Already saved toward it</label>
+      <input type="number" inputmode="decimal" id="card-saved" placeholder="0.00">
+    </div>
+    <div class="field">
+      <label>Payment due date</label>
+      <input type="date" id="card-due">
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeCardSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitCard()">Save card</button>
+    </div>
+  </div>
+</div>
+
+<!-- SAVE MONEY SHEET -->
+<div class="sheet-overlay" id="save-overlay">
+  <div class="sheet">
+    <h3>Add to savings</h3>
+    <div class="hint" id="save-sheet-hint"></div>
+    <input type="hidden" id="save-card-id">
+    <div class="field">
+      <label>Amount saved</label>
+      <input type="number" inputmode="decimal" id="save-amount" placeholder="0.00" autofocus>
+    </div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeSaveSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitSaving()">Add to savings</button>
+    </div>
+  </div>
+</div>
+
+<!-- IMPORT BACKUP SHEET -->
+<div class="sheet-overlay" id="import-overlay">
+  <div class="sheet">
+    <h3>Restore from backup</h3>
+    <div class="hint">Choose a backup file you downloaded earlier, or paste the backup text below.</div>
+    <div class="field">
+      <label>Backup file</label>
+      <input type="file" id="import-file" accept="application/json,.json,.txt">
+    </div>
+    <div class="field">
+      <label>Or paste backup text</label>
+      <input type="text" id="import-text" placeholder="Paste backup text here">
+    </div>
+    <div class="hint" id="import-error" style="color:var(--rust); display:none"></div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closeImportSheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitImport()">Restore</button>
+    </div>
+  </div>
+</div>
+
+<!-- RECORD PAYMENT SHEET -->
+<div class="sheet-overlay" id="pay-overlay">
+  <div class="sheet">
+    <h3>Record a payment</h3>
+    <div class="hint" id="pay-sheet-hint"></div>
+    <input type="hidden" id="pay-card-id">
+    <div class="field">
+      <label>Amount paid toward this card</label>
+      <input type="number" inputmode="decimal" id="pay-amount" placeholder="0.00" autofocus>
+    </div>
+    <div class="hint">This reduces both the balance owed and the saved amount for this card.</div>
+    <div class="sheet-actions">
+      <button class="btn btn-ghost" onclick="closePaySheet()">Cancel</button>
+      <button class="btn btn-primary" onclick="submitPayment()">Record payment</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- Storage ---------- */
+const STORE_KEY = 'jarful_state_v2';
+let state = null;
+
+let storageAvailable = true;
+function loadState(){
+  try{
+    const raw = localStorage.getItem(STORE_KEY);
+    if(raw){ state = JSON.parse(raw); migrateState(); }
+  } catch(e){
+    storageAvailable = false;
+  }
+  return state;
+}
+function saveState(){
+  try{
+    localStorage.setItem(STORE_KEY, JSON.stringify(state));
+  } catch(e){
+    storageAvailable = false;
+    const el = document.getElementById('storage-warning');
+    if(el) el.style.display = 'block';
+  }
+}
+
+function migrateState(){
+  if(!state.setup.cards) state.setup.cards = [];
+  if(!state.savings) state.savings = [];
+}
+
+function defaultState(){
+  return {
+    setup: {
+      cards: [],       // {id, name, balance, saved, dueDate}
+      income: 0, freq: 'biweekly', fixed: 0,
+      startDate: todayStr()
+    },
+    ledger: {},
+    txns: [],
+    savings: [],        // {id, cardId, amount, date, ts}
+    lastProcessed: null
+  };
+}
+
+function todayStr(d){ const dt = d || new Date(); return dt.toISOString().slice(0,10); }
+function fmt(n){ n = Math.round((n||0)*100)/100; const s = Math.abs(n).toLocaleString(undefined,{minimumFractionDigits:2, maximumFractionDigits:2}); return (n<0? '-':'') + '$' + s; }
+function uid(){ return Date.now() + '-' + Math.floor(Math.random()*10000); }
+
+function daysUntil(dateStr){
+  const d = new Date(dateStr + 'T00:00:00');
+  const t = new Date(todayStr()+'T00:00:00');
+  return Math.round((d-t)/86400000);
+}
+function monthsUntil(dateStr){
+  const days = daysUntil(dateStr);
+  return Math.max(1, days/30.44);
+}
+
+/* ---------- Pay-period math ---------- */
+function perDayDisposable(setup){
+  const monthlyDebtSet = (setup.cards||[]).reduce((sum,c)=>{
+    const need = Math.max(0, c.balance - c.saved);
+    if(need<=0) return sum;
+    return sum + need / monthsUntil(c.dueDate);
+  },0);
+  const monthlyIncome = setup.freq === 'weekly' ? setup.income*4.33 :
+                         setup.freq === 'biweekly' ? setup.income*2.166 :
+                         setup.income;
+  const disposable = Math.max(0, monthlyIncome - setup.fixed - monthlyDebtSet);
+  return { daily: disposable/30, monthlyDebtSet, monthlyIncome };
+}
+
+/* ---------- Ledger engine ---------- */
+const SAVE_RATE = 0.35;
+const CARRY_RATE = 0.65;
+
+function isWeekend(dateStr){
+  const day = new Date(dateStr + 'T00:00:00').getDay();
+  return day === 0 || day === 6;
+}
+
+function ensureLedgerUpToToday(){
+  const { daily } = perDayDisposable(state.setup);
+  let cursor = state.lastProcessed ? addDays(state.lastProcessed, 1) : state.setup.startDate;
+  const today = todayStr();
+
+  while(true){
+    if(state.ledger[cursor]) { if(cursor === today) break; cursor = addDays(cursor,1); continue; }
+    const prevDate = addDays(cursor, -1);
+    const prev = state.ledger[prevDate];
+    let carryIn = 0, weekendFund = prev ? prev.weekendFund : 0;
+
+    if(prev){
+      const surplus = (prev.base + prev.carryIn + (prev.weekendFundUsed||0)) - prev.spent;
+      if(surplus >= 0){
+        if(isWeekend(prevDate)){
+          carryIn = surplus;
+        } else {
+          carryIn = surplus * CARRY_RATE;
+          weekendFund = (prev.weekendFund||0) + surplus * SAVE_RATE;
+        }
+      } else {
+        carryIn = surplus;
+      }
+      if(new Date(prevDate+'T00:00:00').getDay() === 0){
+        weekendFund = 0;
+      }
+    }
+
+    const weekendFundUsed = isWeekend(cursor) ? weekendFund : 0;
+
+    state.ledger[cursor] = {
+      base: daily,
+      carryIn: carryIn,
+      weekendFund: weekendFund,
+      weekendFundUsed: weekendFundUsed,
+      spent: 0
+    };
+
+    if(cursor === today) break;
+    cursor = addDays(cursor, 1);
+  }
+  state.lastProcessed = today;
+  saveState();
+}
+
+function addDays(dateStr, n){
+  const d = new Date(dateStr + 'T00:00:00');
+  d.setDate(d.getDate()+n);
+  return todayStr(d);
+}
+
+/* ---------- Onboarding: dynamic card rows ---------- */
+let obCardCount = 0;
+function obAddCardRow(prefill){
+  obCardCount++;
+  const id = 'ob-card-' + obCardCount;
+  const wrap = document.createElement('div');
+  wrap.className = 'onboard-cardrow';
+  wrap.id = id;
+  wrap.innerHTML = `
+    <div class="remove-card" onclick="document.getElementById('${id}').remove()">Remove</div>
+    <div class="field">
+      <label>Card name</label>
+      <input type="text" class="ob-c-name" placeholder="e.g. Visa, Amex" value="${prefill?prefill.name:''}">
+    </div>
+    <div class="field">
+      <label>Current balance owed</label>
+      <input type="number" inputmode="decimal" class="ob-c-balance" placeholder="0.00" value="${prefill?prefill.balance:''}">
+    </div>
+    <div class="field">
+      <label>Already saved toward it</label>
+      <input type="number" inputmode="decimal" class="ob-c-saved" placeholder="0.00" value="${prefill?prefill.saved:''}">
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <label>Payment due date (to avoid interest)</label>
+      <input type="date" class="ob-c-due" value="${prefill?prefill.due:''}">
+    </div>
+  `;
+  document.getElementById('ob-cards-list').appendChild(wrap);
+}
+
+function obNext(step){
+  document.getElementById('ob-step-0').style.display = step===0 ? 'block':'none';
+  document.getElementById('ob-step-1').style.display = step===1 ? 'block':'none';
+}
+
+function finishOnboard(){
+  const income = parseFloat(document.getElementById('ob-income').value) || 0;
+  const freq = document.getElementById('ob-freq').value;
+  const fixed = parseFloat(document.getElementById('ob-fixed').value) || 0;
+
+  const cards = [];
+  document.querySelectorAll('.onboard-cardrow').forEach(row=>{
+    const name = row.querySelector('.ob-c-name').value.trim();
+    const balance = parseFloat(row.querySelector('.ob-c-balance').value) || 0;
+    const saved = parseFloat(row.querySelector('.ob-c-saved').value) || 0;
+    const due = row.querySelector('.ob-c-due').value;
+    if(name || balance>0){
+      cards.push({ id: uid(), name: name || 'Card', balance, saved, dueDate: due || addDays(todayStr(), 30) });
+    }
+  });
+
+  state = defaultState();
+  state.setup.cards = cards;
+  state.setup.income = income;
+  state.setup.freq = freq;
+  state.setup.fixed = fixed;
+  saveState();
+
+  document.getElementById('screen-onboard').classList.remove('active');
+  document.getElementById('navtabs').style.display = 'flex';
+  document.getElementById('fab-bar').style.display = 'flex';
+  switchTab('home');
+}
+
+/* ---------- Tabs ---------- */
+function switchTab(tab){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.querySelectorAll('.navtab').forEach(t=>t.classList.remove('active'));
+  document.getElementById('screen-'+tab).classList.add('active');
+  document.querySelector(`.navtab[data-tab="${tab}"]`).classList.add('active');
+  if(tab==='home') renderHome();
+  if(tab==='debt') renderDebt();
+  if(tab==='history') renderHistory();
+  if(tab==='settings') renderSettings();
+}
+
+/* ---------- Rendering: Home ---------- */
+function renderHome(){
+  ensureLedgerUpToToday();
+  const today = todayStr();
+  const entry = state.ledger[today];
+  const available = entry.base + entry.carryIn + entry.weekendFundUsed - entry.spent;
+  const totalToday = entry.base + entry.carryIn + entry.weekendFundUsed;
+  const pct = totalToday > 0 ? Math.max(0, Math.min(1, available/totalToday)) : 0;
+
+  document.getElementById('today-chip').textContent = new Date(today+'T00:00:00').toLocaleDateString(undefined,{weekday:'short', month:'short', day:'numeric'});
+  document.getElementById('jar-sub').textContent = available >= 0
+    ? (isWeekend(today) ? 'weekend allowance, including saved-up fund' : 'of your allowance left today')
+    : 'over today\'s allowance — comes out of tomorrow';
+
+  drawGauge(pct, available);
+
+  document.getElementById('stat-base').textContent = fmt(entry.base);
+  document.getElementById('stat-carry').textContent = fmt(entry.carryIn);
+  document.getElementById('stat-weekend').textContent = fmt(isWeekend(today) ? entry.weekendFundUsed : entry.weekendFund);
+  document.getElementById('stat-spent').textContent = fmt(entry.spent);
+
+  const todayTxns = state.txns.filter(t=>t.date===today).sort((a,b)=>b.ts-a.ts);
+  const wrap = document.getElementById('today-txns');
+  if(todayTxns.length===0){
+    wrap.innerHTML = '<div class="empty">Nothing logged yet today</div>';
+  } else {
+    wrap.innerHTML = todayTxns.map(t=>`
+      <div class="txn">
+        <div><div class="tname">${t.tag}</div><div class="ttag">${new Date(t.ts).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})}</div></div>
+        <div class="tamt">${fmt(t.amount)}</div>
+      </div>`).join('');
+  }
+
+  renderWeekStrip(today);
+  renderHomeDue();
+}
+
+function renderHomeDue(){
+  const cards = [...state.setup.cards].filter(c=>c.balance - c.saved > 0.01).sort((a,b)=>daysUntil(a.dueDate)-daysUntil(b.dueDate)).slice(0,3);
+  const box = document.getElementById('home-due-card');
+  if(cards.length===0){ box.style.display='none'; return; }
+  box.style.display='block';
+  document.getElementById('home-due-list').innerHTML = cards.map(c=>{
+    const d = daysUntil(c.dueDate);
+    const shortfall = Math.max(0, c.balance - c.saved);
+    const urgency = d<=3 ? 'rust' : d<=10 ? 'gold' : 'sage';
+    const dayLabel = d<0 ? `${-d}d overdue` : d===0 ? 'due today' : `in ${d}d`;
+    return `<div class="row"><span class="label">${c.name} — ${dayLabel}</span><span class="val num ${urgency}">${fmt(shortfall)} short</span></div>`;
+  }).join('');
+}
+
+function drawGauge(pct, available){
+  const svg = document.getElementById('gauge');
+  const r = 92, cx=110, cy=110, circ = 2*Math.PI*r;
+  const color = available < 0 ? 'var(--rust)' : (pct < 0.25 ? 'var(--gold)' : 'var(--sage)');
+  svg.innerHTML = `
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="var(--surface-2)" stroke-width="14"/>
+    <circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color}" stroke-width="14"
+      stroke-linecap="round" stroke-dasharray="${circ}" stroke-dashoffset="${circ*(1-Math.max(0,pct))}"
+      transform="rotate(-90 ${cx} ${cy})" style="transition: stroke-dashoffset .5s ease, stroke .3s ease"/>
+    <text x="${cx}" y="${cy-6}" text-anchor="middle" font-family="IBM Plex Mono, monospace" font-size="34" font-weight="600" fill="var(--ink)">${fmt(available)}</text>
+    <text x="${cx}" y="${cy+20}" text-anchor="middle" font-family="Inter, sans-serif" font-size="12" fill="var(--ink-dim)">available</text>
+  `;
+}
+
+function renderWeekStrip(today){
+  const dayNames = ['S','M','T','W','T','F','S'];
+  const start = addDays(today, -new Date(today+'T00:00:00').getDay());
+  const wrap = document.getElementById('weekstrip');
+  let html = '';
+  for(let i=0;i<7;i++){
+    const d = addDays(start, i);
+    const isToday = d===today;
+    const weekend = isWeekend(d);
+    let cls = 'coin';
+    if(weekend) cls += ' weekend';
+    if(isToday) cls += ' today';
+    const entry = state.ledger[d];
+    if(d > today){ cls += ' future'; }
+    else if(entry){
+      const total = entry.base + entry.carryIn + entry.weekendFundUsed;
+      const left = total - entry.spent;
+      if(entry.spent > 0 || d < today){
+        cls += left < 0 ? ' over' : ' filled';
+      }
+    }
+    html += `<div class="day"><div class="dname">${dayNames[i]}</div><div class="${cls}"></div></div>`;
+  }
+  wrap.innerHTML = html;
+}
+
+/* ---------- Add expense sheet ---------- */
+let selectedTag = 'Food';
+function openAddSheet(){
+  document.getElementById('add-amount').value = '';
+  document.getElementById('add-overlay').classList.add('active');
+  setTimeout(()=>document.getElementById('add-amount').focus(), 100);
+}
+function closeAddSheet(){ document.getElementById('add-overlay').classList.remove('active'); }
+document.getElementById('add-tags').addEventListener('click', (e)=>{
+  const pill = e.target.closest('.tag-pill');
+  if(!pill) return;
+  document.querySelectorAll('#add-tags .tag-pill').forEach(p=>p.classList.remove('selected'));
+  pill.classList.add('selected');
+  selectedTag = pill.dataset.tag;
+});
+function submitExpense(){
+  const amt = parseFloat(document.getElementById('add-amount').value);
+  if(!amt || amt<=0) return;
+  ensureLedgerUpToToday();
+  const today = todayStr();
+  state.txns.push({ id: uid(), date: today, amount: amt, tag: selectedTag, ts: Date.now() });
+  state.ledger[today].spent += amt;
+  saveState();
+  closeAddSheet();
+  renderHome();
+}
+
+/* ---------- Debt tab ---------- */
+function renderDebt(){
+  const cards = state.setup.cards;
+  const totalOwed = cards.reduce((s,c)=>s+c.balance,0);
+  const totalSaved = cards.reduce((s,c)=>s+Math.min(c.saved,c.balance),0);
+  const { monthlyDebtSet } = perDayDisposable(state.setup);
+  const perPaycheck = state.setup.freq==='weekly' ? monthlyDebtSet/4.33 : state.setup.freq==='biweekly' ? monthlyDebtSet/2.166 : monthlyDebtSet;
+
+  document.getElementById('debt-total-owed').textContent = fmt(totalOwed);
+  document.getElementById('debt-total-saved').textContent = fmt(totalSaved);
+  document.getElementById('debt-total-progress').style.width = (totalOwed>0 ? Math.min(100,(totalSaved/totalOwed)*100) : 0) + '%';
+  document.getElementById('debt-total-monthly').textContent = fmt(monthlyDebtSet);
+  document.getElementById('debt-total-perpaycheck').textContent = fmt(perPaycheck);
+
+  const listEl = document.getElementById('cards-list');
+  if(cards.length===0){
+    listEl.innerHTML = '<div class="empty">No cards added yet</div>';
+  } else {
+    listEl.innerHTML = cards.map(c=>{
+      const d = daysUntil(c.dueDate);
+      const urgencyClass = d<=3 ? 'due-urgent' : d<=10 ? 'due-soon' : 'due-ok';
+      const dayLabel = d<0 ? `${-d}d overdue` : d===0 ? 'due today' : `due in ${d}d`;
+      const pct = c.balance>0 ? Math.min(100,(c.saved/c.balance)*100) : 0;
+      const dueDateFmt = new Date(c.dueDate+'T00:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'});
+      return `
+        <div class="cardbox">
+          <div class="cardbox-head">
+            <div class="cardbox-name">${c.name}</div>
+            <div class="cardbox-due ${urgencyClass}">${dueDateFmt} · ${dayLabel}</div>
+          </div>
+          <div class="row"><span class="label">Balance owed</span><span class="val num rust">${fmt(c.balance)}</span></div>
+          <div class="row"><span class="label">Saved so far</span><span class="val num sage">${fmt(c.saved)}</span></div>
+          <div class="progress-track"><div class="progress-fill sage" style="width:${pct}%"></div></div>
+          <div class="cardbox-stats">
+            <span>${fmt(Math.max(0,c.balance-c.saved))} still needed</span>
+            <span>${fmt(Math.max(0,c.balance-c.saved)/monthsUntil(c.dueDate))}/mo</span>
+          </div>
+          <div class="cardbox-actions">
+            <button class="btn btn-primary btn-sm" onclick="openSaveSheet('${c.id}')">+ Save</button>
+            <button class="btn btn-ghost btn-sm" onclick="openPaySheet('${c.id}')">Record payment</button>
+            <button class="btn btn-ghost btn-sm" onclick="openCardSheet('${c.id}')">Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteCard('${c.id}')">Remove</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  const logEl = document.getElementById('savings-log-list');
+  const sortedLog = [...state.savings].sort((a,b)=>b.ts-a.ts);
+  if(sortedLog.length===0){
+    logEl.innerHTML = '<div class="empty">No savings logged yet</div>';
+  } else {
+    logEl.innerHTML = sortedLog.map(s=>{
+      const card = cards.find(c=>c.id===s.cardId);
+      return `<div class="txn">
+        <div><div class="tname">${card ? card.name : 'Card removed'}</div><div class="ttag">${new Date(s.date+'T00:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})}</div></div>
+        <div class="tamt" style="color:var(--sage)">+${fmt(s.amount)}</div>
+      </div>`;
+    }).join('');
+  }
+}
+
+/* ---- Add/Edit card sheet ---- */
+function openCardSheet(cardId){
+  document.getElementById('card-edit-id').value = cardId || '';
+  if(cardId){
+    const c = state.setup.cards.find(c=>c.id===cardId);
+    document.getElementById('card-sheet-title').textContent = 'Edit card';
+    document.getElementById('card-name').value = c.name;
+    document.getElementById('card-balance').value = c.balance;
+    document.getElementById('card-saved').value = c.saved;
+    document.getElementById('card-due').value = c.dueDate;
+  } else {
+    document.getElementById('card-sheet-title').textContent = 'Add a card';
+    document.getElementById('card-name').value = '';
+    document.getElementById('card-balance').value = '';
+    document.getElementById('card-saved').value = '';
+    document.getElementById('card-due').value = '';
+  }
+  document.getElementById('card-overlay').classList.add('active');
+}
+function closeCardSheet(){ document.getElementById('card-overlay').classList.remove('active'); }
+function submitCard(){
+  const id = document.getElementById('card-edit-id').value;
+  const name = document.getElementById('card-name').value.trim() || 'Card';
+  const balance = parseFloat(document.getElementById('card-balance').value) || 0;
+  const saved = parseFloat(document.getElementById('card-saved').value) || 0;
+  const due = document.getElementById('card-due').value || addDays(todayStr(),30);
+  if(id){
+    const c = state.setup.cards.find(c=>c.id===id);
+    Object.assign(c, { name, balance, saved, dueDate: due });
+  } else {
+    state.setup.cards.push({ id: uid(), name, balance, saved, dueDate: due });
+  }
+  saveState();
+  closeCardSheet();
+  renderDebt();
+}
+function deleteCard(id){
+  if(!confirm('Remove this card and its savings history?')) return;
+  state.setup.cards = state.setup.cards.filter(c=>c.id!==id);
+  state.savings = state.savings.filter(s=>s.cardId!==id);
+  saveState();
+  renderDebt();
+}
+
+/* ---- Save money sheet ---- */
+function openSaveSheet(cardId){
+  const c = state.setup.cards.find(c=>c.id===cardId);
+  document.getElementById('save-card-id').value = cardId;
+  document.getElementById('save-sheet-hint').textContent = `Adding to savings for ${c.name}. Currently ${fmt(c.saved)} saved toward ${fmt(c.balance)} owed.`;
+  document.getElementById('save-amount').value = '';
+  document.getElementById('save-overlay').classList.add('active');
+}
+function closeSaveSheet(){ document.getElementById('save-overlay').classList.remove('active'); }
+function submitSaving(){
+  const id = document.getElementById('save-card-id').value;
+  const amt = parseFloat(document.getElementById('save-amount').value);
+  if(!amt || amt<=0) return;
+  const c = state.setup.cards.find(c=>c.id===id);
+  c.saved += amt;
+  state.savings.push({ id: uid(), cardId: id, amount: amt, date: todayStr(), ts: Date.now() });
+  saveState();
+  closeSaveSheet();
+  renderDebt();
+}
+
+/* ---- Record payment sheet ---- */
+function openPaySheet(cardId){
+  const c = state.setup.cards.find(c=>c.id===cardId);
+  document.getElementById('pay-card-id').value = cardId;
+  document.getElementById('pay-sheet-hint').textContent = `${c.name}: ${fmt(c.balance)} owed, ${fmt(c.saved)} saved.`;
+  document.getElementById('pay-amount').value = c.saved > 0 ? c.saved : '';
+  document.getElementById('pay-overlay').classList.add('active');
+}
+function closePaySheet(){ document.getElementById('pay-overlay').classList.remove('active'); }
+function submitPayment(){
+  const id = document.getElementById('pay-card-id').value;
+  const amt = parseFloat(document.getElementById('pay-amount').value);
+  if(!amt || amt<=0) return;
+  const c = state.setup.cards.find(c=>c.id===id);
+  c.balance = Math.max(0, c.balance - amt);
+  c.saved = Math.max(0, c.saved - amt);
+  saveState();
+  closePaySheet();
+  renderDebt();
+}
+
+/* ---------- History tab ---------- */
+function renderHistory(){
+  const wrap = document.getElementById('history-list');
+  const sorted = [...state.txns].sort((a,b)=>b.ts-a.ts);
+  if(sorted.length===0){ wrap.innerHTML = '<div class="empty">No expenses logged yet</div>'; return; }
+  wrap.innerHTML = sorted.map(t=>`
+    <div class="txn">
+      <div><div class="tname">${t.tag}</div><div class="ttag">${new Date(t.date+'T00:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})}</div></div>
+      <div class="tamt">${fmt(t.amount)}</div>
+    </div>`).join('');
+}
+
+/* ---------- Settings tab ---------- */
+function renderSettings(){
+  document.getElementById('set-income').value = state.setup.income;
+  document.getElementById('set-freq').value = state.setup.freq;
+  document.getElementById('set-fixed').value = state.setup.fixed;
+}
+function saveSettings(){
+  state.setup.income = parseFloat(document.getElementById('set-income').value) || 0;
+  state.setup.freq = document.getElementById('set-freq').value;
+  state.setup.fixed = parseFloat(document.getElementById('set-fixed').value) || 0;
+  saveState();
+  switchTab('home');
+}
+function resetAll(){
+  if(!confirm('This will erase all your data on this device. Continue?')) return;
+  localStorage.removeItem(STORE_KEY);
+  location.reload();
+}
+
+/* ---------- Backup / restore ---------- */
+function exportData(){
+  const payload = JSON.stringify(state, null, 2);
+  try{
+    const blob = new Blob([payload], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const stamp = todayStr();
+    a.href = url;
+    a.download = `jarful-backup-${stamp}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  } catch(e){
+    // Fallback for browsers that block downloads (some iOS in-app browsers):
+    // open the JSON in a new tab so it can be saved or copied manually.
+    const w = window.open('', '_blank');
+    if(w){
+      w.document.write('<pre style="white-space:pre-wrap;word-break:break-all;font-family:monospace;padding:16px;">'+payload.replace(/</g,'&lt;')+'</pre>');
+    } else {
+      alert('Could not open a new tab. Long-press below to copy your backup text instead, then paste it somewhere safe.');
+      prompt('Copy this backup text:', payload);
+    }
+  }
+}
+
+function openImportSheet(){
+  document.getElementById('import-file').value = '';
+  document.getElementById('import-text').value = '';
+  document.getElementById('import-error').style.display = 'none';
+  document.getElementById('import-overlay').classList.add('active');
+}
+function closeImportSheet(){ document.getElementById('import-overlay').classList.remove('active'); }
+
+function submitImport(){
+  const fileInput = document.getElementById('import-file');
+  const errEl = document.getElementById('import-error');
+  errEl.style.display = 'none';
+
+  function applyImport(text){
+    try{
+      const parsed = JSON.parse(text);
+      if(!parsed.setup || !parsed.ledger){ throw new Error('not a jarful backup'); }
+      state = parsed;
+      migrateState();
+      saveState();
+      closeImportSheet();
+      document.getElementById('screen-onboard').classList.remove('active');
+      document.getElementById('navtabs').style.display = 'flex';
+      document.getElementById('fab-bar').style.display = 'flex';
+      switchTab('home');
+    } catch(e){
+      errEl.textContent = "That doesn't look like a valid Jarful backup file. Double check you selected the right file.";
+      errEl.style.display = 'block';
+    }
+  }
+
+  if(fileInput.files && fileInput.files[0]){
+    const reader = new FileReader();
+    reader.onload = () => applyImport(reader.result);
+    reader.onerror = () => { errEl.textContent = 'Could not read that file.'; errEl.style.display='block'; };
+    reader.readAsText(fileInput.files[0]);
+  } else {
+    const text = document.getElementById('import-text').value.trim();
+    if(!text){ errEl.textContent = 'Choose a file or paste backup text first.'; errEl.style.display='block'; return; }
+    applyImport(text);
+  }
+}
+
+/* ---------- Boot ---------- */
+(function init(){
+  loadState();
+  if(state){
+    document.getElementById('screen-onboard').classList.remove('active');
+    document.getElementById('navtabs').style.display = 'flex';
+    document.getElementById('fab-bar').style.display = 'flex';
+    switchTab('home');
+  } else {
+    obAddCardRow();
+  }
+})();
+</script>
+</body>
+</html>
